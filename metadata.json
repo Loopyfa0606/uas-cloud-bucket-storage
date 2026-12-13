@@ -1,0 +1,6 @@
+{
+  "name": "Bucket Storage",
+  "description": "Sistem Penyimpanan Cloud Akademik berbasis Supabase Storage untuk mengelola bucket, folder, dan dokumen akademik.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
