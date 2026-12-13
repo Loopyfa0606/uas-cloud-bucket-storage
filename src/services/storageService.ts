@@ -443,3 +443,47 @@ export async function deleteFolderWithContents(
   }
 }
 
+export async function downloadFileFromBucket(
+  bucketId: string,
+  fullPath: string,
+  fileName: string
+): Promise<void> {
+  const { data, error } = await supabase.storage.from(bucketId).download(fullPath);
+
+  if (!error && data) {
+    const blobUrl = URL.createObjectURL(data);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    return;
+  }
+
+  // Fallback using Supabase getPublicUrl with download: true
+  const { data: urlData } = supabase.storage
+    .from(bucketId)
+    .getPublicUrl(fullPath, { download: fileName });
+
+  if (!urlData?.publicUrl) {
+    throw new Error(error?.message || 'Gagal mengunduh file.');
+  }
+
+  const response = await fetch(urlData.publicUrl);
+  if (!response.ok) {
+    throw new Error(error?.message || 'Gagal mengunduh file dari Supabase Storage.');
+  }
+  const blob = await response.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = blobUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+}
+
+

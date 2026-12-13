@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, X } from 'lucide-react';
+import { Loader2, Menu, X } from 'lucide-react';
 import { FileTypeIcon, getFileTypeLabel } from '@/src/components/FileTypeIcon';
 import {
   ConfirmDeleteModal,
@@ -16,6 +16,7 @@ import {
   deleteBucketWithContents,
   deleteFile,
   deleteFolderWithContents,
+  downloadFileFromBucket,
   fetchBucketsWithStats,
   formatBytes,
   formatUploadDate,
@@ -46,6 +47,8 @@ export default function App() {
   const [isDragging, setIsDragging] = useState<boolean>(false);
 
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  const [downloadingPath, setDownloadingPath] = useState<string | null>(null);
 
   // Modal states
   const [isCreateBucketOpen, setIsCreateBucketOpen] = useState<boolean>(false);
@@ -346,6 +349,19 @@ export default function App() {
     }
   };
 
+  const handleDownloadFile = async (entry: StorageEntry) => {
+    if (!selectedBucketId) return;
+    setDownloadingPath(entry.fullPath);
+    try {
+      await downloadFileFromBucket(selectedBucketId, entry.fullPath, entry.name);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Gagal mengunduh file.';
+      addToast('error', `Gagal mengunduh ${entry.name}`, message);
+    } finally {
+      setDownloadingPath(null);
+    }
+  };
+
   // Drag-and-drop handlers
   const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -410,26 +426,37 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-full flex-row overflow-hidden bg-[#F4F7F6] text-slate-900">
-      {/* Sidebar Kiri Permanen */}
+      {/* Sidebar Kiri (Permanen >= 768px, Drawer < 768px) */}
       <Sidebar
         buckets={buckets}
         selectedBucketId={selectedBucketId}
         isLoadingBuckets={isLoadingBuckets}
+        isOpenMobile={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
         onSelectBucket={handleSelectBucket}
         onOpenCreateBucket={() => setIsCreateBucketOpen(true)}
       />
 
       {/* Area Kerja Kanan */}
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#F4F7F6]">
-        {/* Header & Toolbar Satu Baris */}
-        <header className="shrink-0 px-6 pt-6 pb-4">
-          <div className="flex items-center justify-between gap-4">
-            {/* Sisi Kiri: Nama Bucket Aktif / Breadcrumb */}
-            <div className="flex min-w-0 items-center gap-2">
+        {/* Header & Toolbar Responsif */}
+        <header className="shrink-0 px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+            {/* Sisi Kiri: Tombol Menu Mobile (≡) + Nama Bucket Aktif / Breadcrumb */}
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsMobileSidebarOpen(true)}
+                aria-label="Buka daftar bucket"
+                className="shrink-0 rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 transition-colors hover:bg-slate-50 md:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+
               {selectedBucket ? (
                 <nav
                   aria-label="Breadcrumb navigasi"
-                  className="flex min-w-0 items-center gap-1.5 text-base font-bold text-[#0D7A5F]"
+                  className="flex min-w-0 flex-wrap items-center gap-1.5 text-base font-bold text-[#0D7A5F]"
                 >
                   <button
                     type="button"
@@ -467,7 +494,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setCurrentPath('')}
-                      className="ml-2 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
+                      className="ml-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
                     >
                       Kembali ke root
                     </button>
@@ -482,8 +509,8 @@ export default function App() {
 
             {/* Sisi Kanan: Search + Folder baru + Unggah file + Hapus bucket */}
             {selectedBucket && (
-              <div className="flex items-center gap-2.5 shrink-0">
-                <div className="relative w-48 lg:w-56">
+              <div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:gap-2.5 md:shrink-0">
+                <div className="relative w-full sm:w-48 lg:w-56">
                   <input
                     type="text"
                     value={searchQuery}
@@ -550,7 +577,7 @@ export default function App() {
         </header>
 
         {/* Area Konten Utama */}
-        <main className="flex-1 overflow-y-auto px-6 pb-6">
+        <main className="flex-1 overflow-y-auto px-4 pb-6 sm:px-6">
           {!selectedBucket ? (
             <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white/70 px-6 py-16 text-center">
               {isLoadingBuckets ? (
@@ -674,20 +701,21 @@ export default function App() {
                   aria-label="Daftar folder dan file"
                   className="overflow-hidden rounded-xl border border-slate-200 bg-white"
                 >
-                  <div className="overflow-x-auto">
-                    <table className="w-full border-collapse text-left">
+                  <div className="w-full overflow-x-auto">
+                    <table className="w-full min-w-[680px] border-collapse text-left">
                       <thead>
                         <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                          <th className="py-2.5 pl-5 pr-3">Nama</th>
+                          <th className="min-w-[220px] py-2.5 pl-4 pr-3 sm:pl-5">Nama</th>
                           <th className="px-3 py-2.5">Jenis</th>
                           <th className="px-3 py-2.5 text-right">Ukuran</th>
                           <th className="px-3 py-2.5 text-right">Tanggal Unggah</th>
-                          <th className="py-2.5 pl-3 pr-5 text-right">Aksi</th>
+                          <th className="py-2.5 pl-3 pr-4 text-right sm:pr-5">Aksi</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-sm">
                         {displayedEntries.map((entry) => {
                           const isFolder = entry.kind === 'folder';
+                          const isDownloadingThis = downloadingPath === entry.fullPath;
                           return (
                             <tr
                               key={`${entry.kind}-${entry.fullPath}`}
@@ -701,7 +729,7 @@ export default function App() {
                                 }
                               }}
                             >
-                              <td className="py-3 pl-5 pr-3">
+                              <td className="py-3 pl-4 pr-3 sm:pl-5">
                                 <div className="flex min-w-0 items-center gap-3">
                                   <FileTypeIcon kind={entry.kind} fileName={entry.name} />
                                   <div className="min-w-0">
@@ -736,7 +764,7 @@ export default function App() {
                               </td>
 
                               <td
-                                className="whitespace-nowrap py-3 pl-3 pr-5 text-right"
+                                className="whitespace-nowrap py-3 pl-3 pr-4 text-right sm:pr-5"
                                 onClick={(e) => e.stopPropagation()}
                               >
                                 {isFolder ? (
@@ -767,17 +795,28 @@ export default function App() {
                                     </button>
                                   </div>
                                 ) : (
-                                  <div className="inline-flex items-center justify-end gap-2">
+                                  <div className="inline-flex items-center justify-end gap-1.5">
                                     {entry.publicUrl && (
                                       <a
                                         href={entry.publicUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:border-[#0D7A5F]/40 hover:bg-[#E6F4F0] hover:text-[#0D7A5F] whitespace-nowrap"
+                                        className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap"
                                       >
-                                        Lihat / Unduh
+                                        Lihat
                                       </a>
                                     )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDownloadFile(entry)}
+                                      disabled={isDownloadingThis}
+                                      className="inline-flex items-center gap-1 rounded-md bg-[#0D7A5F] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[#0A634D] disabled:opacity-60 whitespace-nowrap"
+                                    >
+                                      {isDownloadingThis && (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      )}
+                                      Unduh
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() => setDeleteFileTarget(entry)}
